@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>URIEL OS — Système Central Uriel Groupe</title>
+    <meta name="description" content="Système d'information central, CRM 360°, ERP programmes &amp; projets et Copilot IA pour Uriel Groupe et ses pôles." />
+    <meta property="og:title" content="URIEL OS — Système Central Uriel Groupe" />
+    <meta property="og:description" content="Système d'information central, CRM 360°, ERP programmes &amp; projets et Copilot IA pour Uriel Groupe et ses pôles." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Fallback convivial si le fichier est ouvert directement en double-cliquant depuis l'explorateur (protocole file://)
+      if (window.location.protocol === 'file:') {
+        document.addEventListener('DOMContentLoaded', function() {
+          var root = document.getElementById('root');
+          if (root) {
+            root.innerHTML = [
+              '<div style="font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif; max-width: 640px; margin: 40px auto; padding: 32px; background: #ffffff; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.08); border: 1px solid #e5e5ea; color: #1d1d1f; text-align: center;">',
+              '  <div style="width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 16px; background: #faf4ea; display: flex; align-items: center; justify-content: center; font-size: 28px;">⚡</div>',
+              '  <h1 style="font-size: 22px; font-weight: 700; margin: 0 0 10px; color: #1d1d1f;">Comment lancer URIEL OS en local</h1>',
+              '  <p style="font-size: 14px; color: #86868b; line-height: 1.6; margin: 0 0 24px;">',
+              '    Vous avez ouvert <code>index.html</code> directement depuis vos fichiers. Les applications modernes React & Vite nécessitent un serveur local de développement pour s\'exécuter.',
+              '  </p>',
+              '  <div style="background: #f5f5f7; border-radius: 16px; padding: 20px; text-align: left; font-size: 13px; line-height: 1.7; margin-bottom: 24px;">',
+              '    <div style="font-weight: 700; margin-bottom: 8px; color: #1d1d1f;">👉 Démarrage en 1 clic :</div>',
+              '    • <strong>Sur Windows :</strong> Double-cliquez sur le fichier <code>LANCER_URIEL_OS.bat</code> ou <code>start.bat</code> situé dans ce même dossier.<br/>',
+              '    • <strong>Sur macOS / Linux :</strong> Ouvrez un terminal dans ce dossier et tapez <code>./start.sh</code>.<br/>',
+              '    • <strong>En ligne de commande :</strong> Tapez simplement <code>npm install</code> puis <code>npm run dev</code>.<br/>',
+              '    L\'application s\'ouvrira automatiquement sur <code>http://localhost:3000</code>.',
+              '  </div>',
+              '  <div style="font-size: 12px; color: #86868b;">Prérequis : Node.js installé (<a href="https://nodejs.org" target="_blank" style="color: #a6824b; text-decoration: underline;">télécharger sur nodejs.org</a> si nécessaire)</div>',
+              '</div>'
+            ].join('');
+          }
+        });
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

@@ -1,0 +1,72 @@
+================================================================================
+          URIEL OS — ARCHITECTURE DU PROJET (DJANGO + REACT)
+================================================================================
+
+Bienvenue dans le code source d'URIEL OS, la plateforme ERP, CRM & SI Central 
+d'Uriel Groupe (ImmoDiaspo, Uriel Group Afrique, Uriel Business Academy, Signature Tour).
+
+--------------------------------------------------------------------------------
+1. OÙ SE TROUVE LE CODE SOURCE ?
+--------------------------------------------------------------------------------
+
+Le projet est organisé selon les standards professionnels :
+
+📁 backend/
+   ├── apps/               -> Modules Django (crm, properties, finance, academy, tours, audit, attention)
+   ├── uriel_api/          -> Configuration Django REST Framework, JWT, CORS, URLs
+   ├── manage.py           -> Script d'administration et de gestion Django
+   ├── requirements.txt    -> Dépendances Python (Django 5.0, DRF, djangorestframework-simplejwt...)
+   └── Dockerfile          -> Conteneur backend
+
+📁 frontend/               -> APPLICATION CLIENT REACT 19 + VITE + TAILWIND CSS
+   ├── src/                -> Code source complet React TypeScript (53 composants et pages) :
+   │   ├── components/     -> Layout (Header, Sidebar) et composants communs
+   │   ├── features/       -> CRM Pipeline, Résidence NOEMA (24 lots), Academy, Finance, Copilot IA...
+   │   ├── data/           -> Jeu de données réelles Uriel Groupe & NOEMA
+   │   ├── App.tsx         -> Application principale & navigation par onglets
+   │   └── main.tsx        -> Point de montage React 19
+   ├── package.json        -> Dépendances React, Tailwind 4, Lucide Icons, Vite
+   ├── vite.config.ts      -> Configuration du bundler Vite
+   ├── tsconfig.json       -> Configuration TypeScript
+   └── index.html          -> Entrée HTML de l'interface blanche iPhone
+
+📄 LANCER_URIEL_OS.bat     -> Lanceur intelligent Windows (détecte Node/Python et démarre l'app)
+📄 LANCER_FRONTEND_REACT.bat -> Lanceur 1-clic pour le CRM React seul (sans besoin de Python)
+📄 start.bat               -> Lanceur standard pour Windows
+📄 start.sh                -> Lanceur pour Mac et Linux
+📄 docker-compose.yml      -> Orchestration complète (PostgreSQL + Django API + React Vite)
+📄 README.md               -> Documentation technique complète
+
+--------------------------------------------------------------------------------
+2. COMMENT DÉMARRER EN 1 CLIC ?
+--------------------------------------------------------------------------------
+
+👉 SUR WINDOWS :
+   Double-cliquez sur "LANCER_URIEL_OS.bat" (ou "LANCER_FRONTEND_REACT.bat") !
+   Le script va automatiquement :
+   1. Vérifier la présence de Node.js (et Python si mode fullstack)
+   2. Installer les modules nécessaires (npm install)
+   3. Ouvrir votre navigateur sur http://localhost:3000
+   2. Appliquer les migrations de base de données
+   3. Peupler les 24 lots de la Résidence NOEMA et les données Uriel Groupe
+   4. Lancer le serveur API Django sur http://127.0.0.1:8000
+   5. Installer les modules npm et lancer le frontend React sur http://localhost:3000
+
+👉 SUR MAC / LINUX :
+   Ouvrez un terminal et exécutez :
+   ./start.sh
+
+👉 AVEC DOCKER :
+   docker-compose up --build
+
+--------------------------------------------------------------------------------
+3. LANCEMENT MANUEL DU FRONTEND REACT
+--------------------------------------------------------------------------------
+
+Si vous souhaitez lancer uniquement le frontend React séparément :
+   cd frontend
+   npm install
+   npm run dev
+
+L'interface démarrera instantanément sur http://localhost:3000 !
+================================================================================

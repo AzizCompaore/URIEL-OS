@@ -1,0 +1,6 @@
+{
+  "name": "URIEL OS — Système Central Uriel Groupe",
+  "description": "Système d'information central, CRM 360°, ERP programmes & projets et Copilot IA pour Uriel Groupe et ses pôles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

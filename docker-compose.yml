@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # Backend Django REST Framework
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: uriel_os_backend
+    restart: always
+    command: >
+      sh -c "python manage.py migrate --noinput &&
+             python manage.py setup_primary_admin --if-missing &&
+             python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    environment:
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Définissez DJANGO_SECRET_KEY dans .env}
+      DJANGO_JWT_SIGNING_KEY: ${DJANGO_JWT_SIGNING_KEY:-}
+      DB_ENGINE: postgresql
+      DB_NAME: uriel_os_db
+      DB_USER: uriel_admin
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+      DB_HOST: db
+      DB_PORT: 5432
+      URIEL_ADMIN_EMAIL: ${URIEL_ADMIN_EMAIL:-mireille.lebouler@urielgroupe.com}
+      URIEL_ADMIN_INITIAL_PASSWORD: ${URIEL_ADMIN_INITIAL_PASSWORD:-}
+      URIEL_ADMIN_INITIAL_CODE: ${URIEL_ADMIN_INITIAL_CODE:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: uriel_os_db
+    restart: always
+    environment:
+      - POSTGRES_DB=uriel_os_db
+      - POSTGRES_USER=uriel_admin
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Définissez POSTGRES_PASSWORD dans .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U uriel_admin -d uriel_os_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Frontend React (Vite / Node)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: uriel_os_frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
