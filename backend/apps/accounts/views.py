@@ -1,15 +1,17 @@
+import logging
+
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework import status, viewsets
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 from apps.core.models import AuditLog
-from .permissions import FigureAccessRequired, FigureCodeRateThrottle, PrimaryAdminOnly
-from .serializers import ManagedUserSerializer, UserSerializer
+from .permissions import FigureAccessRequired, FigureCodeRateThrottle, LoginRateThrottle, PrimaryAdminOnly
+from .serializers import ManagedUserSerializer, ProfileUpdateSerializer, UserSerializer
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 class UserViewSet(viewsets.ModelViewSet):
@@ -55,12 +57,15 @@ class UserViewSet(viewsets.ModelViewSet):
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
-@throttle_classes([AnonRateThrottle])
+@throttle_classes([LoginRateThrottle])
 def login(request):
-    email = str(request.data.get('email', '')).strip().lower()
+    raw_email = request.data.get('email', '')
+    email = raw_email.strip().lower() if isinstance(raw_email, str) else ''
     password = request.data.get('password', '')
+    if not isinstance(password, str):
+        password = ''
     try:
-        user = User.objects.get(email__iexact=email, is_active=True)
+        user = User.objects.get(email__iexact=email, is_active=True) if email else None
     except User.DoesNotExist:
         user = None
 
@@ -70,6 +75,7 @@ def login(request):
         password=password,
     )
     if not authenticated_user or not authenticated_user.is_active:
+        logger.warning('Rejected login attempt from IP %s', request.META.get('REMOTE_ADDR', 'unknown'))
         return Response({'detail': 'Adresse e-mail ou mot de passe invalide.'}, status=status.HTTP_401_UNAUTHORIZED)
 
     refresh = RefreshToken.for_user(authenticated_user)
@@ -86,7 +92,7 @@ def login(request):
 def verify_access_code(request):
     code = str(request.data.get('code', ''))
     user = request.user
-    if not user.can_view_key_figures or not user.check_access_code(code):
+    if (not user.is_superuser and not user.can_view_key_figures) or not user.check_access_code(code):
         return Response({'detail': 'Code incorrect ou accès aux chiffres non autorisé.'}, status=status.HTTP_403_FORBIDDEN)
 
     figure_token = AccessToken.for_user(user)
@@ -99,3 +105,26 @@ def verify_access_code(request):
 @permission_classes([IsAuthenticated])
 def current_user(request):
     return Response(UserSerializer(request.user, context={'request': request}).data)
+
+
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def update_current_user_profile(request):
+    serializer = ProfileUpdateSerializer(
+        request.user,
+        data=request.data,
+        partial=True,
+        context={'request': request},
+    )
+    serializer.is_valid(raise_exception=True)
+    user = serializer.save()
+    AuditLog.objects.create(
+        user=user,
+        user_name=user.get_full_name() or user.email,
+        user_role=user.get_role_display(),
+        action='UPDATE',
+        entity_type='User',
+        entity_id=str(user.pk),
+        description=f'UPDATE own profile for User #{user.pk}',
+    )
+    return Response(UserSerializer(user, context={'request': request}).data)

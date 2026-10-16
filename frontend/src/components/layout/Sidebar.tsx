@@ -54,6 +54,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentUser
 }) => {
   const isSuper = currentUser.isSuperAdmin || currentUser.permissions?.canManageUsers;
+  const canManageLeads = currentUser.isSuperAdmin || currentUser.permissions.canManageLeads;
+  const canManagePrograms = currentUser.isSuperAdmin || currentUser.permissions.canCreatePrograms;
+  const canManageAssets = currentUser.isSuperAdmin || currentUser.permissions.canEditAssets;
+  const canViewKeyFigures = currentUser.isSuperAdmin || currentUser.permissions.canViewKeyFigures;
+  const canManageFinance = currentUser.isSuperAdmin || currentUser.permissions.canManageFinance;
+  const canAccessAudit = currentUser.isSuperAdmin || currentUser.permissions.canAccessAudit;
 
   const navSections: NavSection[] = [
     {
@@ -106,7 +112,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   return (
-    <aside className="w-64 bg-[#fbfbfd] border-r border-black/[0.06] flex flex-col justify-between h-[calc(100vh-57px)] sticky top-[57px] select-none text-[#1d1d1f]">
+    <aside className="w-64 bg-white border-r border-black/[0.06] flex flex-col justify-between h-[calc(100vh-60px)] sticky top-[60px] select-none text-[#1d1d1f]">
       <div className="overflow-y-auto py-5 px-3 space-y-6">
         {navSections.map((section, idx) => (
           <div key={idx}>
@@ -114,7 +120,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {section.title}
             </div>
             <div className="space-y-0.5">
-              {section.items.map((item) => {
+              {section.items.filter(item => {
+                if (item.id === 'attention' || item.id === 'contacts' || item.id === 'crm' || item.id === 'projects') {
+                  return canManageLeads;
+                }
+                if (item.id === 'programs') return canManagePrograms || canManageAssets || canViewKeyFigures;
+                if (item.id === 'assets') return canManageAssets || canViewKeyFigures;
+                if (item.id === 'finance') return canManageFinance || canViewKeyFigures;
+                if (item.id === 'team') return isSuper;
+                if (item.id === 'audit') return canAccessAudit;
+                return true;
+              }).map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -123,8 +139,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onClick={() => onSelectTab(item.id)}
                     className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all group ${
                       isActive
-                        ? 'bg-white text-[#1d1d1f] font-semibold shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-black/[0.04]'
-                        : 'text-[#515154] hover:bg-black/[0.03] hover:text-[#1d1d1f]'
+                        ? 'bg-[#f2f2f7] text-[#1d1d1f] font-semibold border border-black/[0.035]'
+                        : 'text-[#515154] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
                     }`}
                   >
                     <div className="flex items-center space-x-2.5 truncate">
@@ -151,7 +167,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Footer System Status */}
-      <div className="p-3 border-t border-black/[0.05] bg-[#fbfbfd]">
+      <div className="p-3 border-t border-black/[0.05] bg-white">
         <div className="flex items-center space-x-2.5 p-2 rounded-xl bg-white border border-black/[0.04] shadow-xs">
           <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></div>
           <div className="min-w-0 flex-1">

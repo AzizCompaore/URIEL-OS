@@ -3,7 +3,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.accounts.permissions import (
-    AssetManagementRequired, FigureAccessRequired, ProgramManagementRequired,
+    AssetCatalogReadRequired, AssetManagementRequired,
+    ProgramCatalogReadRequired, ProgramManagementRequired,
 )
 from apps.core.api import AuditedModelViewSet
 from .models import Program, Asset
@@ -12,10 +13,25 @@ from .serializers import ProgramSerializer, AssetSerializer
 class ProgramViewSet(AuditedModelViewSet):
     queryset = Program.objects.all()
     serializer_class = ProgramSerializer
+
     def get_permissions(self):
         if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
-            return [FigureAccessRequired()]
+            return [ProgramCatalogReadRequired()]
         return [ProgramManagementRequired()]
+
+    def perform_update(self, serializer):
+        key_figure_fields = {
+            'budget_target_eur',
+            'budget_target_xof',
+            'revenue_collected_eur',
+        }
+        action = (
+            'KEY_FIGURES_UPDATE'
+            if key_figure_fields.intersection(serializer.validated_data)
+            else 'UPDATE'
+        )
+        self.record_audit(action, serializer.save())
+
 
 class AssetViewSet(AuditedModelViewSet):
     queryset = Asset.objects.all()
@@ -24,7 +40,7 @@ class AssetViewSet(AuditedModelViewSet):
     search_fields = ['lot_number', 'typology', 'status', 'buyer_name']
     def get_permissions(self):
         if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
-            return [FigureAccessRequired()]
+            return [AssetCatalogReadRequired()]
         return [AssetManagementRequired()]
 
     @action(detail=True, methods=['patch'])

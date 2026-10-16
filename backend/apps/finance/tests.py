@@ -77,3 +77,21 @@ class PaymentScheduleCrudApiTests(APITestCase):
         self.assertEqual(deletable.status_code, 201, deletable.data)
         deleted = self.client.delete(f"/api/v1/finance/schedules/{deletable.data['id']}/")
         self.assertEqual(deleted.status_code, 204)
+
+    def test_finance_manager_can_access_finance_module_without_company_figure_unlock(self):
+        finance_user = User.objects.create_user(
+            username='finance-operator@example.com',
+            email='finance-operator@example.com',
+            password='SecureFinancePass123!',
+            can_manage_finance=True,
+        )
+        self.client.force_authenticate(finance_user)
+        self.client.credentials()
+
+        self.assertEqual(self.client.get('/api/v1/finance/schedules/').status_code, 200)
+        denied_unlock = self.client.post(
+            '/api/v1/accounts/auth/verify-code/',
+            {'code': '593817'},
+            format='json',
+        )
+        self.assertEqual(denied_unlock.status_code, 403)

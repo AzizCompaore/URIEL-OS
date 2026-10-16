@@ -25,6 +25,15 @@ export type ManagedAccountInput = {
   permissions: Omit<UserPermissions, 'canManageUsers'>;
 };
 
+export type ProfileUpdateInput = {
+  name: string;
+  email: string;
+  phone: string;
+  location: string;
+  password?: string;
+  avatarFile?: File;
+};
+
 type ApiList<T> = T[] | { results?: T[] };
 
 type LoginResponse = {
@@ -40,6 +49,13 @@ function setSession(access: string, refresh: string) {
 
 function getAccessToken() {
   return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+function expireSession() {
+  apiClient.logout();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('uriel:session-expired'));
+  }
 }
 
 function getErrorMessage(payload: unknown): string {
@@ -81,9 +97,10 @@ async function request<T>(path: string, options: RequestInit = {}, authenticated
       if (tokens?.access) {
         setSession(tokens.access, tokens.refresh || refresh);
         response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: makeHeaders() });
-      } else {
-        apiClient.logout();
       }
+    }
+    if (response.status === 401) {
+      expireSession();
     }
   }
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
@@ -112,9 +129,10 @@ async function fetchProtectedFile(path: string): Promise<Response> {
       if (tokens?.access) {
         setSession(tokens.access, tokens.refresh || refresh);
         response = await fetch(`${API_BASE_URL}${path}`, { headers: makeHeaders() });
-      } else {
-        apiClient.logout();
       }
+    }
+    if (response.status === 401) {
+      expireSession();
     }
   }
   if (!response.ok) {
@@ -141,7 +159,22 @@ function makeAccountFormData(input: ManagedAccountInput): FormData {
   return body;
 }
 
+function makeProfileFormData(input: ProfileUpdateInput): FormData {
+  const body = new FormData();
+  body.append('name', input.name);
+  body.append('email', input.email.trim().toLowerCase());
+  body.append('phone', input.phone);
+  body.append('location', input.location);
+  if (input.password) body.append('password', input.password);
+  if (input.avatarFile) body.append('avatarFile', input.avatarFile);
+  return body;
+}
+
 export const apiClient = {
+  async get<T>(path: string): Promise<T> {
+    return request<T>(path);
+  },
+
   async list<T>(path: string): Promise<T[]> {
     const collected: T[] = [];
     let page = 1;
@@ -277,7 +310,7 @@ export const apiClient = {
   async login(email: string, password: string): Promise<User> {
     const response = await request<LoginResponse>('/api/v1/accounts/auth/login/', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
     }, false);
     setSession(response.access, response.refresh);
     return response.user;
@@ -285,6 +318,13 @@ export const apiClient = {
 
   async getCurrentUser(): Promise<User> {
     return request<User>('/api/v1/accounts/me/');
+  },
+
+  async updateCurrentUserProfile(input: ProfileUpdateInput): Promise<User> {
+    return request<User>('/api/v1/accounts/me/profile/', {
+      method: 'PATCH',
+      body: makeProfileFormData(input),
+    });
   },
 
   async getUsers(): Promise<User[]> {

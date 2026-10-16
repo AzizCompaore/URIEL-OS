@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from .models import Asset, Program
 from apps.accounts.models import User
+from apps.accounts.permissions import can_edit_key_figures, can_view_key_figures
 from apps.crm.models import ClientProject, Contact
 
 
@@ -125,6 +126,25 @@ class ProgramSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def validate(self, attrs):
+        financial_fields = {
+            'budget_target_eur',
+            'budget_target_xof',
+            'revenue_collected_eur',
+        }
+        supplied_financial_fields = financial_fields.intersection(attrs)
+        has_changed_financial_values = any(
+            attrs[field] != (
+                getattr(self.instance, field) if self.instance else 0
+            )
+            for field in supplied_financial_fields
+        )
+        if supplied_financial_fields and has_changed_financial_values:
+            request = self.context.get('request')
+            if not request or not can_edit_key_figures(request):
+                raise serializers.ValidationError({
+                    'budgetTargetEur': 'La modification des indicateurs financiers de programme exige le droit « Modifier les chiffres clés » et un déverrouillage valide.'
+                })
+
         total_units = attrs.get('total_units', getattr(self.instance, 'total_units', 0))
         marketed = attrs.get('marketed_vefa_count', getattr(self.instance, 'marketed_vefa_count', 0))
         sold = attrs.get('sold_assets_count', getattr(self.instance, 'sold_assets_count', 0))
@@ -154,6 +174,13 @@ class ProgramSerializer(serializers.ModelSerializer):
         data['revenueCollectedEur'] = float(instance.revenue_collected_eur)
         data['totalAssetsCount'] = instance.total_units
         data['soldAssetsCount'] = instance.sold_assets_count
+        request = self.context.get('request')
+        if not request or not can_view_key_figures(request):
+            data['budgetTargetEur'] = None
+            data['budgetTargetXof'] = None
+            data['revenueCollectedEur'] = None
+        if not request or not (request.user.is_superuser or request.user.can_edit_assets):
+            data['assets'] = []
         return data
 
     def to_internal_value(self, data):

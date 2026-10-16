@@ -15,7 +15,7 @@ import { AuditView } from './features/audit/AuditView';
 import { LoginView } from './features/auth/LoginView';
 import { FigureCodeModal } from './features/auth/FigureCodeModal';
 import { KeyFiguresProvider } from './features/security/KeyFiguresContext';
-import { apiClient, ManagedAccountInput } from './services/api';
+import { apiClient, ManagedAccountInput, ProfileUpdateInput } from './services/api';
 
 import { ORGANIZATION_UNITS } from './data/organizationUnits';
 
@@ -33,7 +33,8 @@ import {
   AttentionItem, 
   AuditLog, 
   InteractionLog,
-  ExcellenceStep 
+  ExcellenceStep,
+  KeyFiguresAnalytics,
 } from './types';
 
 export default function App() {
@@ -47,15 +48,39 @@ export default function App() {
       return;
     }
     apiClient.getCurrentUser()
-      .then(setCurrentUser)
-      .catch(() => apiClient.logout())
+      .then(user => {
+        if (user.status !== 'ACTIVE') {
+          apiClient.logout();
+          setAuthError('Ce compte n’est plus actif. Veuillez contacter l’administratrice.');
+          return;
+        }
+        setCurrentUser(user);
+      })
+      .catch(() => {
+        apiClient.logout();
+        setAuthError('Votre session a expiré ou votre compte n’est plus actif. Veuillez vous reconnecter.');
+      })
       .finally(() => setAuthChecking(false));
+  }, []);
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setCurrentUser(null);
+      setAuthError('Votre session a expiré ou votre compte n’est plus actif. Veuillez vous reconnecter.');
+    };
+    window.addEventListener('uriel:session-expired', handleSessionExpired);
+    return () => window.removeEventListener('uriel:session-expired', handleSessionExpired);
   }, []);
 
   const handleLogin = async (email: string, password: string) => {
     setAuthError('');
     try {
-      setCurrentUser(await apiClient.login(email, password));
+      const user = await apiClient.login(email.trim().toLowerCase(), password);
+      if (user.status !== 'ACTIVE') {
+        apiClient.logout();
+        throw new Error('Ce compte n’est plus actif. Veuillez contacter l’administratrice.');
+      }
+      setCurrentUser(user);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Connexion impossible.');
     }
@@ -74,16 +99,19 @@ export default function App() {
     return <LoginView error={authError} onLogin={handleLogin} />;
   }
 
-  return <AuthenticatedApp key={currentUser.id} currentUser={currentUser} onLogout={handleLogout} />;
+  return <AuthenticatedApp key={currentUser.id} currentUser={currentUser} onLogout={handleLogout} onUserUpdated={setCurrentUser} />;
 }
 
 interface AuthenticatedAppProps {
   currentUser: User;
   onLogout: () => void;
+  onUserUpdated: (user: User) => void;
 }
 
-function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
+function AuthenticatedApp({ currentUser, onLogout, onUserUpdated }: AuthenticatedAppProps) {
   // Global State
+  const canManageAssets = currentUser.isSuperAdmin === true || currentUser.permissions.canEditAssets;
+  const canManagePrograms = currentUser.isSuperAdmin === true || currentUser.permissions.canCreatePrograms;
   const [users, setUsers] = useState<User[]>([]);
   const [orgs] = useState(ORGANIZATION_UNITS);
   const [selectedOrg, setSelectedOrg] = useState<OrganizationCode | 'ALL'>('ALL');
@@ -93,6 +121,9 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
   const [figuresUnlocked, setFiguresUnlocked] = useState(false);
   const [showFigureCode, setShowFigureCode] = useState(false);
   const [accountError, setAccountError] = useState('');
+  const canEditSensitiveProgramFigures = figuresUnlocked && (
+    currentUser.permissions.canEditKeyFigures || currentUser.isSuperAdmin === true
+  );
 
   useEffect(() => {
     if (!currentUser.isSuperAdmin) return;
@@ -112,6 +143,7 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
   const [attentionItems, setAttentionItems] = useState<AttentionItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [interactions, setInteractions] = useState<InteractionLog[]>([]);
+  const [keyFiguresAnalytics, setKeyFiguresAnalytics] = useState<KeyFiguresAnalytics | null>(null);
 
   const showMutationError = (error: unknown) => {
     setAccountError(error instanceof Error ? error.message : 'L’opération a échoué.');
@@ -129,29 +161,57 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
     };
     const refresh = async () => {
       await Promise.all([
-        load<Contact>('/api/v1/crm/contacts/', setContacts),
-        load<ClientProject>('/api/v1/crm/client-projects/', setProjects),
-        load<InteractionLog>('/api/v1/crm/interactions/', setInteractions),
-        load<AttentionItem>('/api/v1/crm/attention-items/', setAttentionItems),
+        currentUser.permissions.canManageLeads || currentUser.isSuperAdmin
+          ? load<Contact>('/api/v1/crm/contacts/', setContacts)
+          : Promise.resolve(),
+        currentUser.permissions.canManageLeads || currentUser.isSuperAdmin
+          ? load<ClientProject>('/api/v1/crm/client-projects/', setProjects)
+          : Promise.resolve(),
+        currentUser.permissions.canManageLeads || currentUser.isSuperAdmin
+          ? load<InteractionLog>('/api/v1/crm/interactions/', setInteractions)
+          : Promise.resolve(),
+        currentUser.permissions.canManageLeads || currentUser.isSuperAdmin
+          ? load<AttentionItem>('/api/v1/crm/attention-items/', setAttentionItems)
+          : Promise.resolve(),
         load<DocumentItem>('/api/v1/documents/vault/', setDocuments),
         currentUser.permissions.canAccessAudit || currentUser.isSuperAdmin
           ? load<AuditLog>('/api/v1/core/audit-logs/', setAuditLogs)
           : Promise.resolve(),
       ]);
       if (!active) return;
-      if (figuresUnlocked) {
-        await Promise.all([
-        load<Program>('/api/v1/programs/list/', setPrograms),
-        load<Asset>('/api/v1/programs/assets/', setAssets),
-        load<Opportunity>('/api/v1/crm/opportunities/', setOpportunities),
-        load<PaymentScheduleItem>('/api/v1/finance/schedules/', setPayments),
-        ]);
+      const catalogLoads: Promise<void>[] = [];
+      if ((figuresUnlocked && (currentUser.permissions.canViewKeyFigures || currentUser.isSuperAdmin))
+        || canManagePrograms || canManageAssets) {
+        catalogLoads.push(load<Program>('/api/v1/programs/list/', setPrograms));
       } else {
         setPrograms([]);
+      }
+      if (canManageAssets) {
+        catalogLoads.push(load<Asset>('/api/v1/programs/assets/', setAssets));
+      } else {
         setAssets([]);
+      }
+      if (currentUser.permissions.canManageLeads || currentUser.isSuperAdmin) {
+        catalogLoads.push(load<Opportunity>('/api/v1/crm/opportunities/', setOpportunities));
+      } else {
         setOpportunities([]);
+      }
+      if (currentUser.permissions.canManageFinance || currentUser.isSuperAdmin) {
+        catalogLoads.push(load<PaymentScheduleItem>('/api/v1/finance/schedules/', setPayments));
+      } else {
         setPayments([]);
       }
+      if (figuresUnlocked && (currentUser.permissions.canViewKeyFigures || currentUser.isSuperAdmin)) {
+        try {
+          const analytics = await apiClient.get<KeyFiguresAnalytics>('/api/v1/core/analytics/');
+          if (active) setKeyFiguresAnalytics(analytics);
+        } catch (error) {
+          if (active) showMutationError(error);
+        }
+      } else {
+        setKeyFiguresAnalytics(null);
+      }
+      await Promise.all(catalogLoads);
     };
     void refresh();
     const syncTimer = window.setInterval(() => {
@@ -161,7 +221,13 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
       active = false;
       window.clearInterval(syncTimer);
     };
-  }, [figuresUnlocked, currentUser.permissions.canAccessAudit, currentUser.isSuperAdmin]);
+  }, [
+    figuresUnlocked,
+    canManageAssets,
+    canManagePrograms,
+    currentUser.permissions.canAccessAudit,
+    currentUser.isSuperAdmin,
+  ]);
 
   // 1. Attention Item Resolution
   const handleResolveAttentionItem = async (itemId: string, _note?: string) => {
@@ -293,7 +359,13 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
   // 6. Programs CRUD
   const handleAddProgram = async (newProg: Program) => {
     try {
-      const { id: _id, slug: _slug, ...payload } = newProg;
+      const {
+        id: _id, slug: _slug, budgetTargetEur, budgetTargetXof, revenueCollectedEur, ...basePayload
+      } = newProg;
+      const payload = {
+        ...basePayload,
+        ...(canEditSensitiveProgramFigures ? { budgetTargetEur, budgetTargetXof, revenueCollectedEur } : {}),
+      };
       const saved = await apiClient.create<Program>('/api/v1/programs/list/', payload);
       setPrograms(prev => [saved, ...prev]);
       return saved;
@@ -305,7 +377,13 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
 
   const handleUpdateProgram = async (prog: Program) => {
     try {
-      const { id, slug: _slug, ...payload } = prog;
+      const {
+        id, slug: _slug, budgetTargetEur, budgetTargetXof, revenueCollectedEur, ...basePayload
+      } = prog;
+      const payload = {
+        ...basePayload,
+        ...(canEditSensitiveProgramFigures ? { budgetTargetEur, budgetTargetXof, revenueCollectedEur } : {}),
+      };
       const saved = await apiClient.update<Program>('/api/v1/programs/list/', id, payload);
       setPrograms(prev => prev.map(p => p.id === id ? saved : p));
       return saved;
@@ -385,6 +463,17 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
     try {
       const savedUser = await apiClient.updateUser(updatedUser.id, input);
       setUsers(prev => prev.map(u => u.id === savedUser.id ? savedUser : u));
+    } catch (error) {
+      showMutationError(error);
+      throw error;
+    }
+  };
+
+  const handleUpdateProfile = async (input: ProfileUpdateInput) => {
+    try {
+      const savedUser = await apiClient.updateCurrentUserProfile(input);
+      onUserUpdated(savedUser);
+      setUsers(prev => prev.map(user => user.id === savedUser.id ? savedUser : user));
     } catch (error) {
       showMutationError(error);
       throw error;
@@ -476,12 +565,13 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
   };
 
   return (
-    <KeyFiguresProvider visible={figuresUnlocked && currentUser.permissions.canViewKeyFigures}>
+    <KeyFiguresProvider visible={figuresUnlocked && (currentUser.permissions.canViewKeyFigures || currentUser.isSuperAdmin === true)}>
     <div className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] flex flex-col font-sans selection:bg-[#c5a880]/30">
       {/* Top Header */}
       <Header
         currentUser={currentUser}
         onLogout={onLogout}
+        onUpdateProfile={handleUpdateProfile}
         figuresUnlocked={figuresUnlocked}
         onUnlockFigures={() => setShowFigureCode(true)}
         selectedOrg={selectedOrg}
@@ -494,7 +584,7 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
       />
 
       {/* Main Layout Area */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden bg-[#f5f5f7]">
         {/* Navigation Sidebar */}
         <Sidebar
           activeTab={activeTab}
@@ -504,7 +594,7 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
         />
 
         {/* Content Pane */}
-        <main className="flex-1 overflow-y-auto p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto w-full">
           {accountError && (
             <div role="alert" className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex justify-between gap-3">
               {accountError}
@@ -521,6 +611,7 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
               opportunities={opportunities}
               payments={payments}
               attentionItems={attentionItems}
+              keyFiguresAnalytics={keyFiguresAnalytics}
               onNavigateTab={(tab) => setActiveTab(tab)}
             />
           )}
@@ -579,9 +670,11 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
             <ProgramsView
               programs={programs}
               orgs={orgs}
+              canManagePrograms={canManagePrograms}
+              canEditKeyFigures={canEditSensitiveProgramFigures}
               onAddProgram={handleAddProgram}
               onUpdateProgram={handleUpdateProgram}
-              onDeleteProgram={handleDeleteProgram}
+              onDeleteProgram={canManagePrograms ? handleDeleteProgram : undefined}
               onNavigateToAssets={() => setActiveTab('assets')}
             />
           )}
@@ -591,25 +684,30 @@ function AuthenticatedApp({ currentUser, onLogout }: AuthenticatedAppProps) {
               assets={assets}
               contacts={contacts}
               programs={programs}
-              onReserveAsset={handleReserveAsset}
-              onAddAsset={handleAddAsset}
-              onUpdateAsset={handleUpdateAsset}
-              onDeleteAsset={handleDeleteAsset}
+              canViewAssets={canManageAssets || (
+                figuresUnlocked && (currentUser.permissions.canViewKeyFigures || currentUser.isSuperAdmin === true)
+              )}
+              onReserveAsset={canManageAssets ? handleReserveAsset : undefined}
+              onAddAsset={canManageAssets ? handleAddAsset : undefined}
+              onUpdateAsset={canManageAssets ? handleUpdateAsset : undefined}
+              onDeleteAsset={canManageAssets ? handleDeleteAsset : undefined}
               onSelectContact={() => setActiveTab('contacts')}
             />
           )}
 
           {activeTab === 'finance' && (
-            <FinanceView
-              payments={payments}
-              projects={projects}
-              contacts={contacts}
-              currentUser={currentUser}
-              onCollectPayment={handleCollectPayment}
-              onSavePayment={handleSavePayment}
-              onDeletePayment={handleDeletePayment}
-              onSelectContact={() => setActiveTab('contacts')}
-            />
+            <KeyFiguresProvider visible={figuresUnlocked || currentUser.permissions.canManageFinance || currentUser.isSuperAdmin === true}>
+              <FinanceView
+                payments={payments}
+                projects={projects}
+                contacts={contacts}
+                currentUser={currentUser}
+                onCollectPayment={handleCollectPayment}
+                onSavePayment={handleSavePayment}
+                onDeletePayment={handleDeletePayment}
+                onSelectContact={() => setActiveTab('contacts')}
+              />
+            </KeyFiguresProvider>
           )}
 
           {activeTab === 'documents' && (

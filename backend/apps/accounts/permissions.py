@@ -1,5 +1,5 @@
 from rest_framework.permissions import BasePermission
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -13,13 +13,21 @@ class FigureCodeRateThrottle(ScopedRateThrottle):
     scope = 'access_code'
 
 
+class LoginRateThrottle(AnonRateThrottle):
+    scope = 'login'
+
+
 class FigureAccessRequired(BasePermission):
     message = 'Un code personnel valide est requis pour consulter ces chiffres.'
 
     def has_permission(self, request, view):
         user = request.user
         token_string = request.headers.get('X-Uriel-Figure-Token', '')
-        if not user or not user.is_authenticated or not user.can_view_key_figures or not token_string:
+        if not user or not user.is_authenticated:
+            return False
+        if not user.is_superuser and not user.can_view_key_figures:
+            return False
+        if not token_string:
             return False
 
         try:
@@ -28,9 +36,77 @@ class FigureAccessRequired(BasePermission):
             return False
 
         return (
-            token.get('user_id') == str(user.pk)
+            str(token.get('user_id')) == str(user.pk)
             and token.get('figures_unlocked') is True
             and token.get('access_code_hash') == user.access_code_hash
+        )
+
+
+def can_edit_key_figures(request):
+    user = request.user
+    return bool(
+        user
+        and user.is_authenticated
+        and (user.is_superuser or user.can_edit_key_figures)
+        and FigureAccessRequired().has_permission(request, None)
+    )
+
+
+def can_view_key_figures(request):
+    return FigureAccessRequired().has_permission(request, None)
+
+
+class ProgramCatalogReadRequired(BasePermission):
+    message = 'Votre compte ne dispose pas du droit de consulter les programmes.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return bool(
+            user.is_superuser
+            or user.can_create_programs
+            or user.can_edit_assets
+            or FigureAccessRequired().has_permission(request, view)
+        )
+
+
+class AssetCatalogReadRequired(BasePermission):
+    message = 'Votre compte ne dispose pas du droit de consulter les lots.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return bool(
+            user.is_superuser
+            or user.can_edit_assets
+        )
+
+
+class FinanceCatalogReadRequired(BasePermission):
+    message = 'Votre compte ne dispose pas du droit de consulter le module financier.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return bool(
+            user.is_superuser
+            or user.can_manage_finance
+        )
+
+
+class OpportunityCatalogReadRequired(BasePermission):
+    message = 'Votre compte ne dispose pas du droit de consulter les opportunités.'
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return bool(
+            user.is_superuser
+            or user.can_manage_leads
         )
 
 

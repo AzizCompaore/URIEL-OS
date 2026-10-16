@@ -4,7 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from apps.accounts.permissions import (
     AssetManagementRequired, FigureAccessRequired, FinanceManagementRequired,
-    LeadManagementRequired, NotaryManagementRequired, OperationsManagementRequired,
+    LeadManagementRequired, NotaryManagementRequired, OpportunityCatalogReadRequired, OperationsManagementRequired,
     ProgramManagementRequired,
 )
 from apps.core.api import AuditedModelViewSet
@@ -42,7 +42,7 @@ class OpportunityViewSet(AuditedModelViewSet):
     serializer_class = OpportunitySerializer
     def get_permissions(self):
         if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
-            return [FigureAccessRequired()]
+            return [OpportunityCatalogReadRequired()]
         return [LeadManagementRequired()]
 
     @action(detail=True, methods=['patch'])

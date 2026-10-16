@@ -136,8 +136,18 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({
     return selectedProgramFilter === 'ALL' || opp.programId === selectedProgramFilter;
   });
 
-  const totalValue = filteredOpportunities.reduce((sum, o) => sum + o.amountEur, 0);
-  const weightedValue = filteredOpportunities.reduce((sum, o) => sum + (o.amountEur * o.probabilityPct / 100), 0);
+  const opportunityValues = filteredOpportunities.map(opp => ({
+    amount: parseFiniteNumber(opp.amountEur),
+    probability: parseFiniteNumber(opp.probabilityPct),
+  }));
+  const totalValue = opportunityValues.reduce((sum, value) => sum + (value.amount ?? 0), 0);
+  const weightedValue = opportunityValues.reduce((sum, value) => (
+    value.amount !== null && value.probability !== null
+      ? sum + value.amount * value.probability / 100
+      : sum
+  ), 0);
+  const invalidAmountCount = opportunityValues.filter(value => value.amount === null).length;
+  const invalidWeightedCount = opportunityValues.filter(value => value.amount === null || value.probability === null).length;
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto">
@@ -216,13 +226,20 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({
           <div className="text-[10px] text-emerald-700 font-semibold mt-0.5">Cadence supérieure</div>
         </div>
       </div>
+      {(invalidAmountCount > 0 || invalidWeightedCount > 0) && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          Certaines opportunités contiennent des valeurs numériques invalides et ont été exclues des totaux.
+          {invalidAmountCount > 0 && ` Montants concernés : ${invalidAmountCount}.`}
+          {invalidWeightedCount > invalidAmountCount && ` Probabilités concernées : ${invalidWeightedCount - invalidAmountCount}.`}
+        </p>
+      )}
 
       {/* Kanban Board Container (Scrollable Horizontally) */}
       <div className="overflow-x-auto pb-4">
         <div className="flex gap-4 min-w-[1600px]">
           {STAGES.map((stage, sIdx) => {
             const stageOpps = filteredOpportunities.filter(o => o.stage === stage.id);
-            const stageTotal = stageOpps.reduce((sum, o) => sum + o.amountEur, 0);
+            const stageTotal = stageOpps.reduce((sum, o) => sum + (parseFiniteNumber(o.amountEur) ?? 0), 0);
 
             return (
               <div
@@ -256,6 +273,7 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({
                       const contact = contacts.find(c => c.id === opp.contactId);
                       const program = programs.find(p => p.id === opp.programId);
                       const asset = assets.find(a => a.id === opp.assetId);
+                      const amount = parseFiniteNumber(opp.amountEur);
 
                       return (
                         <div
@@ -264,7 +282,7 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({
                         >
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="font-bold text-[#8c6b34] bg-amber-50/70 border border-amber-200/50 px-2 py-0.5 rounded-full">
-                              <SensitiveAmount>{formatCurrencyEur(opp.amountEur)}</SensitiveAmount>
+                              <SensitiveAmount>{amount === null ? 'Montant indisponible' : formatCurrencyEur(amount)}</SensitiveAmount>
                             </span>
                             <span className="text-[#86868b] font-medium">{opp.probabilityPct}% prob.</span>
                           </div>
@@ -533,3 +551,9 @@ export const CrmPipelineView: React.FC<CrmPipelineViewProps> = ({
     </div>
   );
 };
+
+function parseFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'string' && value.trim() === '') return null;
+  const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}

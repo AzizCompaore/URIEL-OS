@@ -17,6 +17,7 @@ export interface UserPermissions {
   canManageFinance: boolean;
   canAccessAudit: boolean;
   canViewKeyFigures: boolean;
+  canEditKeyFigures: boolean;
 }
 
 export interface User {
@@ -33,6 +34,25 @@ export interface User {
   status: 'ACTIVE' | 'SUSPENDED';
   permissions: UserPermissions;
   createdAt?: string;
+}
+
+export interface KeyFiguresAnalytics {
+  totalAssets: number;
+  soldAssets: number;
+  totalContacts: number;
+  totalProjects: number;
+  totalPayments: number;
+  totalCollectedEur: number;
+  monthlyCollections: { month: string; amountEur: number }[];
+  opportunitiesCount: number;
+  pipelineEur: number;
+  wonVolumeEur: number;
+  opportunityStages: { stage: Opportunity['stage']; count: number }[];
+  assetStatuses: { status: Asset['status']; count: number }[];
+  countries: { country: string; count: number }[];
+  projectsByStep: { step: number; count: number }[];
+  rentierCount: number;
+  promoterCount: number;
 }
 
 export interface OrganizationUnit {
@@ -65,9 +85,9 @@ export interface Program {
   buildingFloors?: string;
   builtSurfaceM2?: number;
   locationCountry: string;
-  budgetTargetEur: number;
-  budgetTargetXof?: number;
-  revenueCollectedEur: number;
+  budgetTargetEur: number | null;
+  budgetTargetXof?: number | null;
+  revenueCollectedEur: number | null;
   totalAssetsCount?: number;
   marketedVefaCount?: number;
   soldAssetsCount?: number;

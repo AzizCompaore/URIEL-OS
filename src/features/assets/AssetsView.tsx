@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   KeyRound, 
   Building2, 
@@ -19,13 +19,13 @@ import {
 } from 'lucide-react';
 import { Asset, Contact, Program, AssetTypology, AssetStatus, AssetCommercialPhase } from '../../types';
 import { formatCurrencyEur, formatCurrencyXof } from '../../utils/formatters';
-import { SensitiveAmount, useKeyFiguresVisible } from '../security/KeyFiguresContext';
 
 interface AssetsViewProps {
   assets: Asset[];
   contacts: Contact[];
   programs?: Program[];
-  onReserveAsset: (assetId: string, contactId: string) => void;
+  canViewAssets: boolean;
+  onReserveAsset?: (assetId: string, contactId: string) => void;
   onAddAsset?: (asset: Asset) => Promise<Asset>;
   onUpdateAsset?: (asset: Asset) => Promise<Asset>;
   onDeleteAsset?: (assetId: string) => void;
@@ -36,19 +36,24 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   assets,
   contacts,
   programs = [],
+  canViewAssets,
   onReserveAsset,
   onAddAsset,
   onUpdateAsset,
   onDeleteAsset,
   onSelectContact
 }) => {
-  const figuresVisible = useKeyFiguresVisible();
+  const figuresVisible = canViewAssets;
   const [programFilter, setProgramFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [typologyFilter, setTypologyFilter] = useState<string>('ALL');
   const [floorFilter, setFloorFilter] = useState<string>('ALL');
   const [search, setSearch] = useState<string>('');
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(assets[0] || null);
+
+  useEffect(() => {
+    setSelectedAsset(current => assets.find(asset => asset.id === current?.id) || assets[0] || null);
+  }, [assets]);
   
   // Modals state
   const [showReserveModal, setShowReserveModal] = useState(false);
@@ -211,7 +216,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
 
   const handleConfirmReservation = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAsset || !reserveContactId) return;
+    if (!selectedAsset || !reserveContactId || !onReserveAsset) return;
     onReserveAsset(selectedAsset.id, reserveContactId);
     setShowReserveModal(false);
   };
@@ -233,6 +238,18 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
   const soldCount = assets.filter(a => a.status === 'SOLD').length;
 
   const reservedContact = contacts.find(c => c.id === selectedAsset?.reservedByContactId);
+
+  if (!canViewAssets) {
+    return (
+      <div className="max-w-2xl mx-auto mt-12 p-8 rounded-3xl bg-white border border-black/[0.06] text-center shadow-2xs">
+        <KeyRound className="w-8 h-8 mx-auto text-[#c5a880]" />
+        <h1 className="mt-3 text-lg font-bold text-[#1d1d1f]">Accès à l’inventaire des lots</h1>
+        <p className="mt-2 text-sm text-[#86868b]">
+          Pour consulter les lots, demandez la permission « Lots et prix » à l’administratrice ou déverrouillez les chiffres clés si votre compte y est autorisé.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto">
@@ -412,10 +429,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                 <div className="pt-2 border-t border-black/[0.04] flex items-center justify-between">
                   <div>
                     <div className="text-sm font-bold text-[#1d1d1f] font-mono tabular-nums">
-                      <SensitiveAmount>{asset.priceXof > 0 ? formatCurrencyXof(asset.priceXof) : 'Non renseigné'}</SensitiveAmount>
+                      <AssetPrice canViewPrices={canViewAssets}>{asset.priceXof > 0 ? formatCurrencyXof(asset.priceXof) : 'Non renseigné'}</AssetPrice>
                     </div>
                     <div className="text-[10px] text-[#86868b]">
-                      <SensitiveAmount>{asset.priceEur > 0 ? `~ ${formatCurrencyEur(asset.priceEur)}` : 'Prix EUR non renseigné'}</SensitiveAmount>
+                      <AssetPrice canViewPrices={canViewAssets}>{asset.priceEur > 0 ? `~ ${formatCurrencyEur(asset.priceEur)}` : 'Prix EUR non renseigné'}</AssetPrice>
                     </div>
                   </div>
 
@@ -476,17 +493,17 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                 <div className="grid grid-cols-3 gap-2 text-center pt-1">
                   <div className={`p-2 rounded-xl ${selectedAsset.phase === 'LANCEMENT' ? 'bg-white border border-[#c5a880] shadow-xs' : 'bg-black/[0.02]'}`}>
                     <div className="text-[10px] text-[#86868b] font-medium">1. Lancement</div>
-                    <div className="text-xs font-bold text-[#1d1d1f] mt-0.5 font-mono"><SensitiveAmount>{selectedAsset.priceLaunchXof > 0 ? formatCurrencyXof(selectedAsset.priceLaunchXof) : 'Non renseigné'}</SensitiveAmount></div>
+                    <div className="text-xs font-bold text-[#1d1d1f] mt-0.5 font-mono"><AssetPrice canViewPrices={canViewAssets}>{selectedAsset.priceLaunchXof > 0 ? formatCurrencyXof(selectedAsset.priceLaunchXof) : 'Non renseigné'}</AssetPrice></div>
                   </div>
 
                   <div className={`p-2 rounded-xl ${selectedAsset.phase === 'GROS_OEUVRE' ? 'bg-white border border-[#c5a880] shadow-xs' : 'bg-black/[0.02]'}`}>
                     <div className="text-[10px] text-[#86868b] font-medium">2. Gros Œuvre</div>
-                    <div className="text-xs font-bold text-[#1d1d1f] mt-0.5 font-mono"><SensitiveAmount>{selectedAsset.priceGrosOeuvreXof > 0 ? formatCurrencyXof(selectedAsset.priceGrosOeuvreXof) : 'Non renseigné'}</SensitiveAmount></div>
+                    <div className="text-xs font-bold text-[#1d1d1f] mt-0.5 font-mono"><AssetPrice canViewPrices={canViewAssets}>{selectedAsset.priceGrosOeuvreXof > 0 ? formatCurrencyXof(selectedAsset.priceGrosOeuvreXof) : 'Non renseigné'}</AssetPrice></div>
                   </div>
 
                   <div className={`p-2 rounded-xl ${selectedAsset.phase === 'HORS_D_EAU' ? 'bg-white border border-[#c5a880] shadow-xs' : 'bg-black/[0.02]'}`}>
                     <div className="text-[10px] text-[#86868b] font-medium">3. Hors d'eau</div>
-                    <div className="text-xs font-bold text-[#1d1d1f] mt-0.5 font-mono"><SensitiveAmount>{selectedAsset.priceHorsDeauXof > 0 ? formatCurrencyXof(selectedAsset.priceHorsDeauXof) : 'Non renseigné'}</SensitiveAmount></div>
+                    <div className="text-xs font-bold text-[#1d1d1f] mt-0.5 font-mono"><AssetPrice canViewPrices={canViewAssets}>{selectedAsset.priceHorsDeauXof > 0 ? formatCurrencyXof(selectedAsset.priceHorsDeauXof) : 'Non renseigné'}</AssetPrice></div>
                   </div>
                 </div>
               </div>
@@ -525,7 +542,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               </div>
 
               {/* Acquéreur Associé ou Action de Réservation */}
-              {selectedAsset.status === 'AVAILABLE' ? (
+              {selectedAsset.status === 'AVAILABLE' && onReserveAsset ? (
                 <button
                   onClick={() => {
                     setReserveContactId(contacts[0]?.id || '');
@@ -536,6 +553,10 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
                   <UserCheck className="w-4 h-4 text-[#c5a880]" />
                   <span>Attribuer / Réserver pour un Acquéreur</span>
                 </button>
+              ) : selectedAsset.status === 'AVAILABLE' ? (
+                <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 text-center">
+                  Lot disponible à la vente
+                </div>
               ) : reservedContact ? (
                 <div className="p-3.5 rounded-2xl bg-blue-50/60 border border-blue-200/60 flex items-center justify-between text-xs">
                   <div>
@@ -565,7 +586,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
       </div>
 
       {/* Modal: Reserve Asset */}
-      {showReserveModal && selectedAsset && (
+      {showReserveModal && selectedAsset && onReserveAsset && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-black/[0.08]">
             <div className="flex items-center justify-between border-b border-black/[0.06] pb-3">
@@ -594,9 +615,9 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
               </div>
 
               <div className="p-3 rounded-2xl bg-[#faf7f2] border border-[#e8d7c1]/60 text-xs space-y-1">
-                <div className="font-bold text-[#1d1d1f]">Montant VEFA : <SensitiveAmount>{formatCurrencyXof(selectedAsset.priceXof)}</SensitiveAmount></div>
+                <div className="font-bold text-[#1d1d1f]">Montant VEFA : <AssetPrice canViewPrices={canViewAssets}>{formatCurrencyXof(selectedAsset.priceXof)}</AssetPrice></div>
                 <div className="text-[11px] text-[#86868b]">
-                  Dépôt de garantie initial (5%) : <strong className="text-emerald-700"><SensitiveAmount>{formatCurrencyXof(selectedAsset.priceXof * 0.05)}</SensitiveAmount></strong> sur compte séquestre notarial.
+                  Dépôt de garantie initial (5%) : <strong className="text-emerald-700"><AssetPrice canViewPrices={canViewAssets}>{formatCurrencyXof(selectedAsset.priceXof * 0.05)}</AssetPrice></strong> sur compte séquestre notarial.
                 </div>
               </div>
 
@@ -888,3 +909,7 @@ export const AssetsView: React.FC<AssetsViewProps> = ({
     </div>
   );
 };
+
+function AssetPrice({ canViewPrices, children }: { canViewPrices: boolean; children: React.ReactNode }) {
+  return canViewPrices ? <>{children}</> : <span aria-label="Prix du lot masqué">••••••</span>;
+}

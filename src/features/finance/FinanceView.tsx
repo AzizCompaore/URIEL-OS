@@ -140,7 +140,7 @@ export const FinanceView: React.FC<FinanceViewProps> = ({
     }
   };
 
-  if (!figuresVisible) {
+  if (!figuresVisible && !currentUser.permissions.canManageFinance && !currentUser.isSuperAdmin) {
     return (
       <div className="max-w-2xl mx-auto mt-12 p-8 rounded-3xl bg-white border border-black/[0.06] text-center shadow-xs">
         <Coins className="w-8 h-8 text-[#a6824b] mx-auto mb-3" />

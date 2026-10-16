@@ -37,6 +37,7 @@ class User(AbstractUser):
     can_manage_finance = models.BooleanField(default=False)
     can_access_audit = models.BooleanField(default=False)
     can_view_key_figures = models.BooleanField(default=False)
+    can_edit_key_figures = models.BooleanField(default=False)
 
     def set_access_code(self, code):
         self.access_code_hash = make_password(code)

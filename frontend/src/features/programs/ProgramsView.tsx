@@ -25,6 +25,8 @@ import { SensitiveAmount, useKeyFiguresVisible } from '../security/KeyFiguresCon
 interface ProgramsViewProps {
   programs: Program[];
   orgs: OrganizationUnit[];
+  canManagePrograms: boolean;
+  canEditKeyFigures: boolean;
   onAddProgram: (program: Program) => Promise<Program>;
   onUpdateProgram?: (program: Program) => Promise<Program>;
   onDeleteProgram?: (programId: string) => void;
@@ -34,6 +36,8 @@ interface ProgramsViewProps {
 export const ProgramsView: React.FC<ProgramsViewProps> = ({
   programs,
   orgs,
+  canManagePrograms,
+  canEditKeyFigures,
   onAddProgram,
   onUpdateProgram,
   onDeleteProgram,
@@ -61,6 +65,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
     marketedVefaCount: number;
     budgetTargetEur: number;
     budgetTargetXof: number;
+    revenueCollectedEur: number;
     startDate: string;
     deliveryDateTarget: string;
     description: string;
@@ -81,6 +86,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
     marketedVefaCount: 0,
     budgetTargetEur: 0,
     budgetTargetXof: 0,
+    revenueCollectedEur: 0,
     startDate: '',
     deliveryDateTarget: '',
     description: '',
@@ -105,6 +111,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
       marketedVefaCount: 0,
       budgetTargetEur: 0,
       budgetTargetXof: 0,
+      revenueCollectedEur: 0,
       startDate: '',
       deliveryDateTarget: '',
       description: '',
@@ -129,8 +136,9 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
       builtSurfaceM2: prog.builtSurfaceM2 ?? 0,
       totalAssetsCount: prog.totalAssetsCount ?? 0,
       marketedVefaCount: prog.marketedVefaCount ?? 0,
-      budgetTargetEur: prog.budgetTargetEur,
-      budgetTargetXof: prog.budgetTargetXof ?? Math.round(prog.budgetTargetEur * 655.957),
+      budgetTargetEur: prog.budgetTargetEur ?? 0,
+      budgetTargetXof: prog.budgetTargetXof ?? Math.round((prog.budgetTargetEur ?? 0) * 655.957),
+      revenueCollectedEur: prog.revenueCollectedEur ?? 0,
       startDate: prog.startDate || '',
       deliveryDateTarget: prog.deliveryDateTarget || '',
       description: prog.description,
@@ -162,7 +170,7 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
       locationCountry: formData.locationCountry,
       budgetTargetEur: Number(formData.budgetTargetEur),
       budgetTargetXof: Number(formData.budgetTargetXof),
-      revenueCollectedEur: editingProgram ? editingProgram.revenueCollectedEur : 0,
+      revenueCollectedEur: Number(formData.revenueCollectedEur),
       totalAssetsCount: Number(formData.totalAssetsCount),
       marketedVefaCount: Number(formData.marketedVefaCount),
       soldAssetsCount: editingProgram ? editingProgram.soldAssetsCount : 0,
@@ -207,20 +215,22 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className="flex items-center space-x-2 px-4 py-2.5 rounded-full bg-[#1d1d1f] hover:bg-black text-white font-semibold text-xs transition-colors shadow-xs self-start md:self-auto"
-        >
-          <Plus className="w-4 h-4 text-[#c5a880]" />
-          <span>Créer un Nouveau Programme</span>
-        </button>
+        {canManagePrograms && (
+          <button
+            onClick={handleOpenAdd}
+            className="flex items-center space-x-2 px-4 py-2.5 rounded-full bg-[#1d1d1f] hover:bg-black text-white font-semibold text-xs transition-colors shadow-xs self-start md:self-auto"
+          >
+            <Plus className="w-4 h-4 text-[#c5a880]" />
+            <span>Créer un Nouveau Programme</span>
+          </button>
+        )}
       </div>
 
       {/* Programs List */}
       <div className="grid grid-cols-1 gap-6">
         {programs.map((prog) => {
-          const fundingPct = prog.budgetTargetEur > 0
-            ? Math.min(100, Math.round((prog.revenueCollectedEur / prog.budgetTargetEur) * 100))
+          const fundingPct = figuresVisible && (prog.budgetTargetEur ?? 0) > 0
+            ? Math.min(100, Math.round(((prog.revenueCollectedEur ?? 0) / (prog.budgetTargetEur ?? 1)) * 100))
             : null;
 
           return (
@@ -274,13 +284,15 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                     <span>Voir les {prog.totalAssetsCount ?? 0} lots</span>
                   </button>
 
-                  <button
-                    onClick={() => handleStartEdit(prog)}
-                    className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-[#1d1d1f] text-xs transition-colors"
-                    title="Modifier les paramètres du programme"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-slate-700" />
-                  </button>
+                  {canManagePrograms && (
+                    <button
+                      onClick={() => handleStartEdit(prog)}
+                      className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-[#1d1d1f] text-xs transition-colors"
+                      title="Modifier les paramètres du programme"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-slate-700" />
+                    </button>
+                  )}
 
                   {onDeleteProgram && (
                     <button
@@ -331,17 +343,17 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                 <div className="p-3.5 rounded-2xl bg-[#f9f9fb] border border-black/[0.03]">
                   <div className="text-[11px] text-[#86868b] font-medium">Budget Cible Construction</div>
                   <div className="text-xl font-bold text-[#1d1d1f] mt-1 tabular-nums">
-                    <SensitiveAmount>{formatCurrencyEur(prog.budgetTargetEur)}</SensitiveAmount>
+                    <SensitiveAmount>{formatCurrencyEur(prog.budgetTargetEur ?? 0)}</SensitiveAmount>
                   </div>
                   <div className="text-[10px] text-[#86868b] mt-0.5">
-                    <SensitiveAmount>{formatCurrencyXof(prog.budgetTargetXof ?? prog.budgetTargetEur * 655.957)}</SensitiveAmount>
+                    <SensitiveAmount>{formatCurrencyXof(prog.budgetTargetXof ?? (prog.budgetTargetEur ?? 0) * 655.957)}</SensitiveAmount>
                   </div>
                 </div>
 
                 <div className="p-3.5 rounded-2xl bg-[#f9f9fb] border border-black/[0.03]">
                   <div className="text-[11px] text-[#86868b] font-medium">Trésorerie Séquestre Encaissée</div>
                   <div className="text-xl font-bold text-emerald-700 mt-1 tabular-nums">
-                    <SensitiveAmount>{formatCurrencyEur(prog.revenueCollectedEur)}</SensitiveAmount>
+                    <SensitiveAmount>{formatCurrencyEur(prog.revenueCollectedEur ?? 0)}</SensitiveAmount>
                   </div>
                   <div className="text-[10px] text-[#86868b] mt-0.5">
                     {fundingPct === null ? 'Budget cible non renseigné' : `${fundingPct}% du budget sécurisé`}
@@ -545,14 +557,26 @@ export const ProgramsView: React.FC<ProgramsViewProps> = ({
                 <label className="font-semibold text-[#1d1d1f] block mb-1">Budget cible (€)</label>
                 <input
                   type={figuresVisible ? 'number' : 'password'}
-                  disabled={!figuresVisible}
-                  value={figuresVisible ? formData.budgetTargetEur : '••••••'}
+                  disabled={!figuresVisible || !canEditKeyFigures}
+                  value={figuresVisible && canEditKeyFigures ? formData.budgetTargetEur : '••••••'}
                   onChange={e => {
                     const val = Number(e.target.value);
                     setFormData({ ...formData, budgetTargetEur: val, budgetTargetXof: Math.round(val * 655.957) });
                   }}
                   className="w-full p-2.5 bg-[#f2f2f7] rounded-xl outline-hidden font-mono"
                 />
+              </div>
+
+              <div>
+                <label className="font-semibold text-[#1d1d1f] block mb-1">Trésorerie encaissée enregistrée (€)</label>
+                <input
+                  type={figuresVisible ? 'number' : 'password'}
+                  disabled={!figuresVisible || !canEditKeyFigures}
+                  value={figuresVisible && canEditKeyFigures ? formData.revenueCollectedEur : '••••••'}
+                  onChange={e => setFormData({ ...formData, revenueCollectedEur: Number(e.target.value) })}
+                  className="w-full p-2.5 bg-[#f2f2f7] rounded-xl outline-hidden font-mono"
+                />
+                <p className="mt-1 text-[10px] text-[#86868b]">Correction réservée aux comptes habilités à modifier les chiffres clés.</p>
               </div>
 
               <div>

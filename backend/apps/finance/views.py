@@ -5,7 +5,7 @@ from rest_framework.exceptions import ValidationError
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from django.db import transaction
-from apps.accounts.permissions import FigureAccessRequired, FinanceManagementRequired
+from apps.accounts.permissions import FinanceCatalogReadRequired, FinanceManagementRequired
 from apps.core.api import AuditedModelViewSet
 from django.utils import timezone
 from .models import PaymentScheduleItem, PaymentTransaction
@@ -18,7 +18,7 @@ class PaymentScheduleItemViewSet(AuditedModelViewSet):
     serializer_class = PaymentScheduleItemSerializer
     def get_permissions(self):
         if self.request.method in ('GET', 'HEAD', 'OPTIONS'):
-            return [FigureAccessRequired()]
+            return [FinanceCatalogReadRequired()]
         return [FinanceManagementRequired()]
 
     def perform_destroy(self, instance):

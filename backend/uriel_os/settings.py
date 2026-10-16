@@ -153,6 +153,7 @@ REST_FRAMEWORK = {
 }
 REST_FRAMEWORK['DEFAULT_THROTTLE_RATES'] = {
     'anon': '10/minute',
+    'login': '5/minute',
     'access_code': '5/minute',
 }
 

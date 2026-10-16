@@ -1,6 +1,9 @@
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
+from apps.core.models import AuditLog
+from apps.programs.models import Asset, Program
+
 
 User = get_user_model()
 
@@ -65,3 +68,114 @@ class ProgramAssetCrudApiTests(APITestCase):
         listed_programs = self.client.get('/api/v1/programs/list/')
         self.assertEqual(listed_programs.status_code, 200)
         self.assertEqual(listed_programs.data['results'][0]['id'], program_id)
+
+    def test_asset_editor_can_read_program_and_asset_catalog_without_figure_token(self):
+        program = Program.objects.create(name='Programme catalogue', code='CATALOGUE-01')
+        asset = Asset.objects.create(
+            program=program,
+            lot_number='A-101',
+            status='DISPONIBLE',
+        )
+        editor = User.objects.create_user(
+            username='asset-editor@example.com',
+            email='asset-editor@example.com',
+            password='SecureAssetPass123!',
+            can_edit_assets=True,
+        )
+        self.client.force_authenticate(editor)
+        self.client.credentials()
+
+        programs_response = self.client.get('/api/v1/programs/list/')
+        assets_response = self.client.get('/api/v1/programs/assets/')
+
+        self.assertEqual(programs_response.status_code, 200, programs_response.data)
+        self.assertIn(str(program.pk), {str(item['id']) for item in programs_response.data['results']})
+        visible_program = next(
+            item for item in programs_response.data['results']
+            if item['id'] == str(program.pk)
+        )
+        self.assertIsNone(visible_program['budgetTargetEur'])
+        self.assertIsNone(visible_program['revenueCollectedEur'])
+        self.assertEqual(assets_response.status_code, 200, assets_response.data)
+        self.assertIn(str(asset.pk), {str(item['id']) for item in assets_response.data['results']})
+        listed_asset = next(
+            item for item in assets_response.data['results']
+            if item['id'] == str(asset.pk)
+        )
+        self.assertEqual(listed_asset['priceXof'], '0.00')
+
+        asset_update = self.client.patch(
+            f'/api/v1/programs/assets/{asset.pk}/',
+            {'status': 'OPTIONNE'},
+            format='json',
+        )
+        self.assertEqual(asset_update.status_code, 200, asset_update.data)
+
+        denied_program_write = self.client.post('/api/v1/programs/list/', {
+            'name': 'Programme interdit',
+            'type': 'REAL_ESTATE',
+        }, format='json')
+        self.assertEqual(denied_program_write.status_code, 403)
+
+    def test_program_financial_values_require_explicit_edit_permission_and_figure_code(self):
+        program = Program.objects.create(
+            name='Programme confidentiel',
+            code='BUDGET-01',
+            budget_target_eur=1000,
+            budget_target_xof=655957,
+        )
+        program_editor = User.objects.create_user(
+            username='program-editor@example.com',
+            email='program-editor@example.com',
+            password='SecureProgramPass123!',
+            can_create_programs=True,
+            can_view_key_figures=True,
+        )
+        self.client.force_authenticate(program_editor)
+        self.client.credentials()
+        denied = self.client.patch(
+            f'/api/v1/programs/list/{program.pk}/',
+            {'budgetTargetEur': '2000'},
+            format='json',
+        )
+        self.assertEqual(denied.status_code, 400)
+        program.refresh_from_db()
+        self.assertEqual(str(program.budget_target_eur), '1000.00')
+
+        program_editor.can_edit_key_figures = True
+        program_editor.set_access_code('741258')
+        program_editor.save()
+        code_response = self.client.post(
+            '/api/v1/accounts/auth/verify-code/',
+            {'code': '741258'},
+            format='json',
+        )
+        self.assertEqual(code_response.status_code, 200, code_response.data)
+        self.client.credentials(
+            HTTP_X_URIEL_FIGURE_TOKEN=code_response.data['figureAccessToken'],
+        )
+        allowed = self.client.patch(
+            f'/api/v1/programs/list/{program.pk}/',
+            {'budgetTargetEur': '2000'},
+            format='json',
+        )
+        self.assertEqual(allowed.status_code, 200, allowed.data)
+        program.refresh_from_db()
+        self.assertEqual(str(program.budget_target_eur), '2000.00')
+        self.assertTrue(AuditLog.objects.filter(action='KEY_FIGURES_UPDATE').exists())
+
+    def test_asset_catalog_requires_management_permission_or_unlocked_figures(self):
+        viewer = User.objects.create_user(
+            username='catalog-viewer@example.com',
+            email='catalog-viewer@example.com',
+            password='SecureViewerPass123!',
+        )
+        self.client.force_authenticate(viewer)
+        self.client.credentials()
+
+        self.assertEqual(self.client.get('/api/v1/programs/list/').status_code, 403)
+        self.assertEqual(self.client.get('/api/v1/programs/assets/').status_code, 403)
+        self.assertEqual(
+            self.client.post('/api/v1/programs/assets/', {}, format='json').status_code,
+            403,
+        )

@@ -14,6 +14,7 @@ class UserPermissionsSerializer(serializers.Serializer):
     canManageFinance = serializers.BooleanField(source='can_manage_finance')
     canAccessAudit = serializers.BooleanField(source='can_access_audit')
     canViewKeyFigures = serializers.BooleanField(source='can_view_key_figures')
+    canEditKeyFigures = serializers.BooleanField(source='can_edit_key_figures')
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -56,11 +57,63 @@ class UserSerializer(serializers.ModelSerializer):
             'canValidateNotary': obj.can_validate_notary,
             'canManageFinance': obj.can_manage_finance,
             'canAccessAudit': obj.can_access_audit,
-            'canViewKeyFigures': obj.can_view_key_figures,
+            'canViewKeyFigures': obj.can_view_key_figures or obj.is_superuser,
+            'canEditKeyFigures': obj.can_edit_key_figures or obj.is_superuser,
         }
 
     def get_status(self, obj):
         return 'ACTIVE' if obj.is_active else 'SUSPENDED'
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(write_only=True, required=False, max_length=150)
+    email = serializers.EmailField(required=False)
+    phone = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    location = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    avatarFile = serializers.ImageField(write_only=True, required=False, allow_null=True)
+    password = serializers.CharField(write_only=True, min_length=10, required=False, trim_whitespace=False)
+
+    class Meta:
+        model = User
+        fields = ['name', 'email', 'phone', 'location', 'avatarFile', 'password']
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+        if User.objects.filter(email__iexact=value).exclude(pk=self.instance.pk).exists():
+            raise serializers.ValidationError('Un compte existe déjà avec cette adresse e-mail.')
+        return value
+
+    def validate_password(self, value):
+        try:
+            validate_password(value, user=self.instance)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        return value
+
+    def validate_avatarFile(self, value):
+        if value and value.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError('La photo de profil ne peut pas dépasser 5 Mo.')
+        return value
+
+    def update(self, instance, validated_data):
+        name = validated_data.pop('name', None)
+        password = validated_data.pop('password', None)
+        avatar_file = validated_data.pop('avatarFile', None)
+
+        if name is not None:
+            instance.first_name, _, instance.last_name = name.strip().partition(' ')
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.username = instance.email.lower()
+        if password:
+            instance.set_password(password)
+        if avatar_file:
+            instance.avatar_image = avatar_file
+        instance.save()
+        return instance
+
+    def to_representation(self, instance):
+        return UserSerializer(instance, context=self.context).data
 
 
 class ManagedUserSerializer(serializers.ModelSerializer):
@@ -99,12 +152,13 @@ class ManagedUserSerializer(serializers.ModelSerializer):
         return UserSerializer(instance, context=self.context).data
 
     def validate_email(self, value):
+        value = value.strip().lower()
         queryset = User.objects.filter(email__iexact=value)
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
         if queryset.exists():
             raise serializers.ValidationError('Un compte existe déjà avec cette adresse e-mail.')
-        return value.lower()
+        return value
 
     def validate_password(self, value):
         user = User(
@@ -134,6 +188,11 @@ class ManagedUserSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if self.instance and self.instance.is_superuser:
             raise serializers.ValidationError('Le compte administrateur principal ne peut pas être modifié ici.')
+        permissions = attrs.get('permissions', {})
+        if permissions.get('can_edit_key_figures') and not permissions.get('can_view_key_figures'):
+            raise serializers.ValidationError({
+                'permissions': 'La modification des chiffres clés exige aussi leur consultation autorisée.'
+            })
         if not self.instance and not attrs.get('password'):
             raise serializers.ValidationError({'password': 'Un mot de passe est requis pour créer le compte.'})
         if not self.instance and not attrs.get('accessCode'):
@@ -191,6 +250,7 @@ class ManagedUserSerializer(serializers.ModelSerializer):
         instance.first_name, _, instance.last_name = name.strip().partition(' ')
         for field, value in validated_data.items():
             setattr(instance, field, value)
+        instance.username = instance.email.lower()
         self._set_permissions(instance, permissions)
         if password:
             instance.set_password(password)

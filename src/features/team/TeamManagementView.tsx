@@ -34,43 +34,47 @@ interface TeamManagementViewProps {
 const DEFAULT_PERMISSIONS_BY_ROLE: Record<UserRole, UserPermissions> = {
   DIRECTION_GENERALE: {
     canManageUsers: false,
-    canCreatePrograms: true,
-    canEditAssets: true,
-    canManageLeads: true,
-    canValidateNotary: true,
-    canManageFinance: true,
-    canAccessAudit: true,
-    canViewKeyFigures: true
+    canCreatePrograms: false,
+    canEditAssets: false,
+    canManageLeads: false,
+    canValidateNotary: false,
+    canManageFinance: false,
+    canAccessAudit: false,
+    canViewKeyFigures: false,
+    canEditKeyFigures: false
   },
   CHEF_PROJET_AFRIQUE: {
     canManageUsers: false,
-    canCreatePrograms: true,
-    canEditAssets: true,
-    canManageLeads: true,
+    canCreatePrograms: false,
+    canEditAssets: false,
+    canManageLeads: false,
     canValidateNotary: false,
-    canManageFinance: true,
-    canAccessAudit: true,
-    canViewKeyFigures: false
+    canManageFinance: false,
+    canAccessAudit: false,
+    canViewKeyFigures: false,
+    canEditKeyFigures: false
   },
   RESPONSABLE_IMMODIASPO: {
     canManageUsers: false,
     canCreatePrograms: false,
     canEditAssets: false,
-    canManageLeads: true,
+    canManageLeads: false,
     canValidateNotary: false,
     canManageFinance: false,
     canAccessAudit: false,
-    canViewKeyFigures: false
+    canViewKeyFigures: false,
+    canEditKeyFigures: false
   },
   CONSEILLER_COMMERCIAL: {
     canManageUsers: false,
     canCreatePrograms: false,
     canEditAssets: false,
-    canManageLeads: true,
+    canManageLeads: false,
     canValidateNotary: false,
     canManageFinance: false,
     canAccessAudit: false,
-    canViewKeyFigures: false
+    canViewKeyFigures: false,
+    canEditKeyFigures: false
   },
   RESPONSABLE_FINANCE: {
     canManageUsers: false,
@@ -78,19 +82,21 @@ const DEFAULT_PERMISSIONS_BY_ROLE: Record<UserRole, UserPermissions> = {
     canEditAssets: false,
     canManageLeads: false,
     canValidateNotary: false,
-    canManageFinance: true,
-    canAccessAudit: true,
-    canViewKeyFigures: false
+    canManageFinance: false,
+    canAccessAudit: false,
+    canViewKeyFigures: false,
+    canEditKeyFigures: false
   },
   JURISTE_NOTAIRE: {
     canManageUsers: false,
     canCreatePrograms: false,
     canEditAssets: false,
     canManageLeads: false,
-    canValidateNotary: true,
+    canValidateNotary: false,
     canManageFinance: false,
-    canAccessAudit: true,
-    canViewKeyFigures: false
+    canAccessAudit: false,
+    canViewKeyFigures: false,
+    canEditKeyFigures: false
   }
 };
 
@@ -122,26 +128,30 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     avatar: string;
     avatarFile?: File;
     password: string;
+    passwordConfirmation: string;
     accessCode: string;
+    accessCodeConfirmation: string;
     permissions: UserPermissions;
   }>({
     name: '',
     email: '',
     role: 'CONSEILLER_COMMERCIAL',
-    roleTitle: 'Conseiller Clientèle Diaspora',
+    roleTitle: '',
     organizationCode: 'IMMODIASPO',
     phone: '',
     location: '',
     avatar: '',
     password: '',
+    passwordConfirmation: '',
     accessCode: '',
+    accessCodeConfirmation: '',
     permissions: DEFAULT_PERMISSIONS_BY_ROLE['CONSEILLER_COMMERCIAL']
   });
 
   const toManagedInput = (form: typeof formData, status: User['status']): ManagedAccountInput => {
     return {
       name: form.name,
-      email: form.email,
+      email: form.email.trim().toLowerCase(),
       role: form.role,
       roleTitle: form.roleTitle,
       organizationCode: form.organizationCode,
@@ -155,51 +165,18 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     };
   };
 
-  const handleRoleChange = (newRole: UserRole) => {
-    let title = '';
-    let org: OrganizationCode = 'IMMODIASPO';
-    switch (newRole) {
-      case 'DIRECTION_GENERALE':
-        title = 'Direction Générale';
-        org = 'URIEL_GROUPE';
-        break;
-      case 'CHEF_PROJET_AFRIQUE':
-        title = 'Directeur Opérations & Travaux Afrique';
-        org = 'URIEL_AFRIQUE';
-        break;
-      case 'RESPONSABLE_IMMODIASPO':
-        title = 'Responsable Commerciale Diaspora';
-        org = 'IMMODIASPO';
-        break;
-      case 'CONSEILLER_COMMERCIAL':
-        title = 'Conseiller Clientèle Diaspora';
-        org = 'IMMODIASPO';
-        break;
-      case 'RESPONSABLE_FINANCE':
-        title = 'Directeur Financier & Crédits';
-        org = 'URIEL_GROUPE';
-        break;
-      case 'JURISTE_NOTAIRE':
-        title = 'Notaire Partenaire & Conformité Foncière';
-        org = 'URIEL_AFRIQUE';
-        break;
-    }
-
-    setFormData(prev => ({
-      ...prev,
-      role: newRole,
-      roleTitle: title,
-      organizationCode: org,
-      permissions: DEFAULT_PERMISSIONS_BY_ROLE[newRole]
-    }));
-  };
-
   const handleTogglePermission = (permKey: keyof UserPermissions) => {
     setFormData(prev => ({
       ...prev,
       permissions: {
         ...prev.permissions,
-        [permKey]: !prev.permissions[permKey]
+        [permKey]: !prev.permissions[permKey],
+        ...(permKey === 'canEditKeyFigures' && !prev.permissions.canEditKeyFigures
+          ? { canViewKeyFigures: true }
+          : {}),
+        ...(permKey === 'canViewKeyFigures' && prev.permissions.canViewKeyFigures
+          ? { canEditKeyFigures: false }
+          : {})
       }
     }));
   };
@@ -207,6 +184,14 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
+    if ((formData.password || !editingUser) && formData.password !== formData.passwordConfirmation) {
+      setFormError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+    if ((formData.accessCode || !editingUser) && formData.accessCode !== formData.accessCodeConfirmation) {
+      setFormError('Les deux codes personnels ne correspondent pas.');
+      return;
+    }
     try {
       const payload = toManagedInput(formData, editingUser?.status || 'ACTIVE');
       if (editingUser) {
@@ -234,7 +219,9 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       avatar: user.avatar,
       avatarFile: undefined,
       password: '',
+      passwordConfirmation: '',
       accessCode: '',
+      accessCodeConfirmation: '',
       permissions: user.permissions
     });
   };
@@ -295,13 +282,15 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                 name: '',
                 email: '',
                 role: 'CONSEILLER_COMMERCIAL',
-                roleTitle: 'Conseiller Clientèle Diaspora',
+                roleTitle: '',
                 organizationCode: 'IMMODIASPO',
                 phone: '',
                 location: '',
                 avatar: '',
                 password: '',
+                passwordConfirmation: '',
                 accessCode: '',
+                accessCodeConfirmation: '',
                 permissions: DEFAULT_PERMISSIONS_BY_ROLE['CONSEILLER_COMMERCIAL']
               });
               setShowAddModal(true);
@@ -448,7 +437,11 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   </div>
                   <div className={`flex items-center space-x-1 ${user.permissions.canViewKeyFigures ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
                     {user.permissions.canViewKeyFigures ? <Check className="w-3 h-3 text-emerald-600" /> : <X className="w-3 h-3 text-slate-300" />}
-                    <span className="truncate">Chiffres clés (code)</span>
+                    <span className="truncate">Graphiques confidentiels</span>
+                  </div>
+                  <div className={`flex items-center space-x-1 ${user.permissions.canEditKeyFigures ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
+                    {user.permissions.canEditKeyFigures ? <Check className="w-3 h-3 text-emerald-600" /> : <X className="w-3 h-3 text-slate-300" />}
+                    <span className="truncate">Édition chiffres clés</span>
                   </div>
                 </div>
               </div>
@@ -525,40 +518,97 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-semibold text-[#1d1d1f]">
-                      {editingUser ? 'Nouveau mot de passe (laisser vide pour conserver)' : 'Mot de passe initial *'}
-                    </label>
-                    <input
-                      type="password"
-                      required={!editingUser}
-                      minLength={10}
-                      autoComplete="new-password"
-                      value={formData.password}
-                      onChange={event => setFormData({ ...formData, password: event.target.value })}
-                      className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-[#1d1d1f]">
-                      {editingUser ? 'Nouveau code personnel (laisser vide pour conserver)' : 'Code personnel chiffres clés *'}
-                    </label>
-                    <input
-                      type="password"
-                      inputMode="numeric"
-                      pattern="[0-9]{6}"
-                      minLength={6}
-                      maxLength={6}
-                      required={!editingUser}
-                      autoComplete="new-password"
-                      value={formData.accessCode}
-                      onChange={event => setFormData({ ...formData, accessCode: event.target.value.replace(/\D/g, '').slice(0, 6) })}
-                      className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
-                    />
-                  </div>
+                <div>
+                  <label htmlFor="user-email" className="text-xs font-semibold text-[#1d1d1f]">E-mail de connexion CRM *</label>
+                  <input
+                    id="user-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={formData.email}
+                    onChange={event => setFormData({ ...formData, email: event.target.value })}
+                    placeholder="prenom.nom@urielgroupe.com"
+                    className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
+                  />
                 </div>
+              </div>
 
+              {!editingUser && (
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#9a7b4f]">
+                  Identifiants de connexion au CRM
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-[#1d1d1f]">
+                    {editingUser ? 'Nouveau mot de passe CRM (laisser vide pour conserver)' : 'Mot de passe de connexion CRM *'}
+                  </label>
+                  <input
+                    type="password"
+                    required={!editingUser}
+                    minLength={10}
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={event => setFormData({ ...formData, password: event.target.value })}
+                    className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#1d1d1f]">
+                    Confirmer le mot de passe{!editingUser ? ' *' : ''}
+                  </label>
+                  <input
+                    type="password"
+                    required={!editingUser || Boolean(formData.password)}
+                    minLength={formData.password ? 10 : undefined}
+                    autoComplete="new-password"
+                    value={formData.passwordConfirmation}
+                    onChange={event => setFormData({ ...formData, passwordConfirmation: event.target.value })}
+                    className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#1d1d1f]">
+                    {editingUser ? 'Nouveau code personnel (laisser vide pour conserver)' : 'Code personnel chiffres clés *'}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required={!editingUser}
+                    autoComplete="off"
+                    aria-label="Code personnel à six chiffres"
+                    value={formData.accessCode}
+                    onChange={event => {
+                      const accessCode = event.target.value.replace(/\D/g, '').slice(0, 6);
+                      setFormData(previous => ({ ...previous, accessCode }));
+                    }}
+                    className="uriel-numeric-mask w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#1d1d1f]">
+                    Confirmer le code personnel{!editingUser ? ' *' : ''}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required={!editingUser || Boolean(formData.accessCode)}
+                    autoComplete="off"
+                    aria-label="Confirmer le code personnel à six chiffres"
+                    value={formData.accessCodeConfirmation}
+                    onChange={event => {
+                      const accessCodeConfirmation = event.target.value.replace(/\D/g, '').slice(0, 6);
+                      setFormData(previous => ({ ...previous, accessCodeConfirmation }));
+                    }}
+                    className="uriel-numeric-mask w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex items-center gap-3 p-3 rounded-xl bg-[#f9f9fb] border border-black/[0.04]">
                   <img src={formData.avatar} alt="Aperçu de la photo de profil" className="w-12 h-12 rounded-xl object-cover bg-white" />
                   <div className="flex-1">
@@ -578,43 +628,19 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                     />
                   </div>
                 </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[#1d1d1f]">Email Professionnel *</label>
-                  <input
-                    type="email"
-                    required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="prenom.nom@urielgroupe.com"
-                    className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
-                  />
-                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-semibold text-[#1d1d1f]">Rôle Institutionnel</label>
-                  <select
-                    value={formData.role}
-                    onChange={(e) => handleRoleChange(e.target.value as UserRole)}
-                    className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] bg-white focus:outline-hidden focus:border-[#c5a880]"
-                  >
-                    <option value="DIRECTION_GENERALE">Direction Générale</option>
-                    <option value="CHEF_PROJET_AFRIQUE">Directeur Opérations & Projets Afrique</option>
-                    <option value="RESPONSABLE_IMMODIASPO">Responsable Commerciale ImmoDiaspo</option>
-                    <option value="CONSEILLER_COMMERCIAL">Conseiller Clientèle Diaspora</option>
-                    <option value="RESPONSABLE_FINANCE">Directeur Financier & Crédits</option>
-                    <option value="JURISTE_NOTAIRE">Notaire Partenaire & Conformité</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-[#1d1d1f]">Titre Officiel du Poste</label>
+                <div className="sm:col-span-2">
+                  <label htmlFor="user-role-title" className="text-xs font-semibold text-[#1d1d1f]">Titre du poste *</label>
                   <input
+                    id="user-role-title"
                     type="text"
+                    required
+                    maxLength={150}
                     value={formData.roleTitle}
                     onChange={(e) => setFormData({ ...formData, roleTitle: e.target.value })}
+                    placeholder="Ex. Responsable commercial"
                     className="w-full mt-1 px-3 py-2 text-xs rounded-xl border border-black/[0.1] focus:outline-hidden focus:border-[#c5a880]"
                   />
                 </div>
@@ -733,7 +759,16 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                       onChange={() => handleTogglePermission('canViewKeyFigures')}
                       className="accent-[#c5a880] rounded"
                     />
-                    <span className="font-medium text-[#1d1d1f]">Consulter montants & prix (code requis)</span>
+                    <span className="font-medium text-[#1d1d1f]">Consulter les chiffres clés et graphiques (code requis)</span>
+                  </label>
+                  <label className="flex items-center space-x-2 p-2 rounded-xl bg-white border border-black/[0.04] cursor-pointer hover:bg-slate-50">
+                    <input
+                      type="checkbox"
+                      checked={formData.permissions.canEditKeyFigures}
+                      onChange={() => handleTogglePermission('canEditKeyFigures')}
+                      className="accent-[#c5a880] rounded"
+                    />
+                    <span className="font-medium text-[#1d1d1f]">Modifier les chiffres clés des programmes (code requis)</span>
                   </label>
                 </div>
               </div>

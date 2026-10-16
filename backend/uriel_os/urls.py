@@ -11,6 +11,7 @@ from django.conf.urls.static import static
 from rest_framework.decorators import permission_classes
 from rest_framework_simplejwt.views import TokenRefreshView
 from apps.core.api import AuditLogViewSet
+from apps.core.api import analytics_summary
 from rest_framework.routers import DefaultRouter
 
 router = DefaultRouter()
@@ -45,4 +46,5 @@ urlpatterns = [
     path('api/v1/operations/', include('apps.operations.urls')),
     path('api/v1/documents/', include('apps.documents.urls')),
     path('api/v1/core/', include(router.urls)),
+    path('api/v1/core/analytics/', analytics_summary, name='analytics-summary'),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
